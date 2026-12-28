@@ -1075,8 +1075,9 @@ async function openRealBrowser(chromium, { channel = "", executablePath = "" } =
 async function closeRealBrowser(browser) {
   if (!browser) return
   if (process.platform === "android") {
-    // The CDP browser is shared with the proot-side watchdog: disconnect only.
-    await browser.close().catch(() => {})
+    // The CDP browser is shared with the proot-side watchdog. Do not call
+    // browser.close() here: Bun on Android crashes the plugin host when the
+    // Playwright CDP connection is torn down during shutdown.
     return
   }
   try {
