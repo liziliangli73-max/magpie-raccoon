@@ -456,6 +456,23 @@ export async function runOfficialUiClaim(page, token, { timeoutMs = 45_000, onDi
   }
   page.on("response", onResponse)
   try {
+    // 当前网页把「领取积分」放在积分面板里：先点右上角积分数，再点「每日积分领取」。
+    // 不打开面板的话，官方按钮永远找不到，会退回自建验证码控件（会被阿里云判失败）。
+    const openClaimPanel = async () => {
+      const probe = page.getByText("领取积分", { exact: true })
+      if ((await probe.count().catch(() => 0)) > 0) return
+      const points = page.locator("button.account-card-points").first()
+      if ((await points.count().catch(() => 0)) > 0) {
+        await points.click({ timeout: 5_000, force: true }).catch(() => {})
+        await page.waitForTimeout(900)
+      }
+      const daily = page.getByText("每日积分领取", { exact: true }).first()
+      if ((await daily.count().catch(() => 0)) > 0) {
+        await daily.click({ timeout: 5_000, force: true }).catch(() => {})
+        await page.waitForTimeout(900)
+      }
+    }
+    await openClaimPanel()
     // 等官网页面自己的「领取积分」按钮渲染出来
     const button = page.getByText("领取积分", { exact: true })
     let found = false
