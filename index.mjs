@@ -2260,11 +2260,11 @@ function serializeDailyClaim(run) {
   return pending
 }
 
-async function runDailyClaim(a, runner, { forceSerial = false, manual = false, headedManual = false } = {}) {
+async function runDailyClaim(a, runner, { forceSerial = false, manual = false, headedManual = false, ignoreBackoff = false } = {}) {
   const key = checkInAccount(a)
   if (claimInFlight.has(key)) return claimInFlight.get(key)
   const run = async () => {
-    const blocked = (manual || headedManual) ? null : claimRetryBlock(key)
+    const blocked = (manual || headedManual || ignoreBackoff) ? null : claimRetryBlock(key)
     if (blocked) return { outcome: "backoff", ...blocked }
     try {
       const result = await runner({
@@ -2315,7 +2315,7 @@ async function runDailyClaim(a, runner, { forceSerial = false, manual = false, h
 //   - bills that can't be read after the call: failed, tried again later.
 // A before-read that fails leaves only claimed from done untold: a grant
 // today then reads done, never claimed.
-async function performCheckIn(a, getAuth, save, claimRunner = claimDailyPoints, { serializeClaimRunner = false, headedManual = false } = {}) {
+async function performCheckIn(a, getAuth, save, claimRunner = claimDailyPoints, { serializeClaimRunner = false, headedManual = false, ignoreBackoff = false } = {}) {
   const token = a.access
   const today = beijingTodayKey()
   const claimAccount = checkInAccount(a)
@@ -2401,7 +2401,7 @@ async function performCheckIn(a, getAuth, save, claimRunner = claimDailyPoints, 
 
   if (!dailyGrantAlreadyToday && (claim === "claimable" || settingInfoWaf) && process.env.RACCOON_AUTO_CLAIM !== "0") {
     try {
-      const result = await runDailyClaim(a, claimRunner, { forceSerial: serializeClaimRunner, headedManual })
+      const result = await runDailyClaim(a, claimRunner, { forceSerial: serializeClaimRunner, headedManual, ignoreBackoff })
       if (result?.outcome === "backoff") {
         return dailyClaimFailure(
           result.kind === "circuit"
@@ -2989,6 +2989,7 @@ export const RaccoonAuthPlugin = async ({ client, magpie, claimRunner } = {}, op
         await performCheckIn(a, getAuth, saveAuth, claimRunner, {
           serializeClaimRunner: options?.serializeClaimRunner === true,
           headedManual: headedManualOn(),
+          ignoreBackoff: options?.force_checkin === true,
         })
       } catch {}
       saveHandledCheckinIds(handled, request)
@@ -3473,6 +3474,7 @@ export const RaccoonAuthPlugin = async ({ client, magpie, claimRunner } = {}, op
               return await performCheckIn(a, getAuth, saveAuth, claimRunner, {
                 serializeClaimRunner: options?.serializeClaimRunner === true,
                 headedManual: headedManualOn(),
+                ignoreBackoff: options?.force_checkin === true,
               })
             } catch (e) {
               if (e?.signIn === "expired" && canRefresh(a)) {
@@ -3480,6 +3482,7 @@ export const RaccoonAuthPlugin = async ({ client, magpie, claimRunner } = {}, op
                 return await performCheckIn(a, getAuth, saveAuth, claimRunner, {
                   serializeClaimRunner: options?.serializeClaimRunner === true,
                   headedManual: headedManualOn(),
+                  ignoreBackoff: options?.force_checkin === true,
                   })
               }
               throw e
